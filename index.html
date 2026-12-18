@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#110e0c">
+  <meta name="description" content="One-tap photo lab. Pick a photo, pick a look, develop.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="MINILAB">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="preload" href="fonts/SpaceMono-Bold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <title>MINILAB</title>
+</head>
+<body>
+
+<!-- ───────────── HOME: the photo envelope ───────────── -->
+<section id="home" class="screen">
+  <div class="envelope">
+    <div class="env-flap"></div>
+    <div class="env-head">
+      <div class="stamp">1-HOUR<br>PHOTO</div>
+      <div class="tape tape-xl">MINILAB</div>
+      <div class="env-sub">DEVELOPING · PRINTING · SINCE 2003</div>
+    </div>
+    <div class="env-form">
+      <div class="row"><span>ORDER NO.</span><b id="home-order">0001</b></div>
+      <div class="row"><span>FINISH</span><b>☐ GLOSSY &nbsp;☐ MATTE &nbsp;☒ DIGITAL</b></div>
+      <div class="row"><span>EXP.</span><b>1 / 1</b></div>
+    </div>
+    <label class="btn-load">
+      <input type="file" id="file" accept="image/*">
+      <span class="tape tape-lg">LOAD PHOTO ▸</span>
+    </label>
+    <p class="env-note">Your photos never leave this phone.</p>
+  </div>
+  <button id="btn-install" class="tape install" hidden>INSTALL APP</button>
+  <div id="ios-hint" class="ios-hint" hidden>
+    <b>Add to Home Screen:</b> tap <span class="share-ico" aria-hidden="true"></span> Share, then “Add to Home Screen”.
+    <button class="x" id="ios-hint-x" aria-label="Close">✕</button>
+  </div>
+</section>
+
+<!-- ───────────── EDITOR: the developing table ───────────── -->
+<section id="editor" class="screen" hidden>
+  <header class="topbar">
+    <button id="btn-close" class="icon-btn" aria-label="New photo">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <div class="tape tape-sm">MINILAB</div>
+    <button id="btn-crop" class="icon-btn" aria-label="Crop">
+      <svg viewBox="0 0 24 24"><path d="M7 3v14h14M3 7h14v14"/></svg>
+    </button>
+  </header>
+
+  <div id="stage">
+    <canvas id="view"></canvas>
+    <div id="hold-tag" class="tape tape-sm red">ORIGINAL</div>
+    <div id="hint" class="hint">HOLD PHOTO TO COMPARE</div>
+  </div>
+
+  <div class="panel" id="panel">
+    <div class="intensity">
+      <span class="lbl">INTENSITY</span>
+      <input type="range" id="intensity" min="0" max="100" value="100" step="1">
+      <span id="int-val" class="readout">100</span>
+    </div>
+    <div class="fx-row">
+      <button class="fx" data-fx="date"><i></i>DATE</button>
+      <button class="fx" data-fx="grain"><i></i>GRAIN</button>
+      <button class="fx" data-fx="leak"><i></i>LEAK</button>
+      <button class="fx" data-fx="frame"><i></i>FRAME</button>
+    </div>
+    <nav class="boxes" id="boxes"></nav>
+    <div class="strip" id="strip"><div class="strip-inner" id="strip-inner"></div></div>
+    <button id="btn-develop" class="develop"><span class="led"></span>DEVELOP</button>
+  </div>
+
+  <!-- tool sheets replace the panel -->
+  <div class="tool" id="tool-crop" hidden>
+    <div class="tool-title"><span class="tape tape-sm">CROP</span><span class="tool-tip">Drag the photo to reframe</span></div>
+    <div class="opts" id="crop-opts">
+      <button data-crop="original">ORIGINAL</button>
+      <button data-crop="1:1">1:1<small>SQUARE</small></button>
+      <button data-crop="4:5">4:5<small>POST</small></button>
+      <button data-crop="9:16">9:16<small>STORY</small></button>
+    </div>
+    <button class="done tape tape-lg" data-close>DONE</button>
+  </div>
+  <div class="tool" id="tool-frame" hidden>
+    <div class="tool-title"><span class="tape tape-sm">FRAME</span></div>
+    <div class="opts" id="frame-opts">
+      <button data-frame="none">NONE</button>
+      <button data-frame="polaroid">INSTANT<small>WHITE BORDER</small></button>
+      <button data-frame="negative">NEGATIVE<small>FILM EDGE</small></button>
+    </div>
+    <label class="switch"><input type="checkbox" id="labcode"><span></span>LAB CODE <em id="labcode-preview"></em></label>
+    <button class="done tape tape-lg" data-close>DONE</button>
+  </div>
+</section>
+
+<!-- ───────────── sheets ───────────── -->
+<div id="backdrop" hidden></div>
+<div class="sheet" id="sheet-save" hidden>
+  <div class="sheet-env">
+    <div class="tape tape-sm">SAVE TO MY PRESETS</div>
+    <p class="sheet-sub" id="save-desc"></p>
+    <input type="text" id="save-name" maxlength="18" placeholder="NAME IT" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <div class="sheet-btns">
+      <button class="tape tape-lg ghost" data-close>CANCEL</button>
+      <button class="tape tape-lg red" id="save-ok">SAVE</button>
+    </div>
+  </div>
+</div>
+<div class="sheet" id="sheet-edit" hidden>
+  <div class="sheet-env">
+    <div class="tape tape-sm">EDIT PRESET</div>
+    <input type="text" id="edit-name" maxlength="18" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <p class="sheet-sub" id="edit-desc"></p>
+    <div class="sheet-btns col">
+      <button class="tape tape-lg" id="edit-rename">SAVE NAME</button>
+      <button class="tape tape-lg" id="edit-update">REPLACE WITH CURRENT LOOK</button>
+      <button class="tape tape-lg red" id="edit-delete">DELETE</button>
+      <button class="tape tape-lg ghost" data-close>CANCEL</button>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────── DARKROOM: develop animation ───────────── -->
+<section id="darkroom" hidden>
+  <div class="machine">
+    <div class="machine-top">
+      <span class="machine-brand">MINILAB</span>
+      <span class="machine-model">DIGITAL PRINTER · 1H</span>
+      <span class="machine-status"><span class="led" id="dev-led"></span><span id="dev-status">DEVELOPING</span></span>
+    </div>
+    <div class="slot"></div>
+  </div>
+  <div class="print-well">
+    <div class="print" id="print"><img id="print-img" alt=""></div>
+  </div>
+  <div class="dev-actions">
+    <button class="tape tape-lg ghost" id="btn-back">BACK</button>
+    <button class="tape tape-lg red" id="btn-take" disabled>TAKE IT ▸</button>
+  </div>
+</section>
+
+<div id="toast" class="tape tape-sm"></div>
+<div id="fatal" hidden></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
