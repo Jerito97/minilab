@@ -26,6 +26,7 @@ jobs:
         run: |
           mkdir _site
           cp -r index.html styles.css sw.js manifest.webmanifest js fonts icons _site/
+          sed -i "s/minilab-dev/minilab-${GITHUB_SHA::12}/" _site/sw.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

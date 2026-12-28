@@ -1,15 +1,16 @@
 // MINILAB service worker: cache the app shell so it works offline.
-const VERSION = 'minilab-v1';
+// The deploy workflow swaps in the commit id, so every deploy is a new cache.
+const VERSION = 'minilab-dev';
 const ASSETS = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'js/app.js', 'js/engine.js', 'js/presets.js', 'js/autofix.js', 'js/layout.js',
-  'js/overlays.js', 'js/jpeg.js', 'js/exif.js', 'js/db.js',
-  'fonts/SpaceMono-Regular.woff2', 'fonts/SpaceMono-Bold.woff2',
+  'js/overlays.js', 'js/jpeg.js', 'js/exif.js', 'js/db.js', 'js/boxes.js',
+  'fonts/Label-Bold.woff2', 'fonts/Print-Medium.woff2', 'fonts/Print-Bold.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -24,7 +25,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith(
-    caches.match(req, { ignoreSearch: true }).then(hit => {
+    caches.open(VERSION).then(c => c.match(req, { ignoreSearch: true })).then(hit => {
       if (hit) return hit;
       return fetch(req).then(res => {
         if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }

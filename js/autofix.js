@@ -28,29 +28,33 @@ export function analyze(source) {
     return 1;
   };
   const lo = pct(0.004), hi = pct(0.996);
-  const black = clamp(lo * 0.7, 0, 0.08);
-  const white = clamp(lerp(1, hi, 0.7), 0.82, 1);
+  const black = clamp(lo * 0.72, 0, 0.22);
+  const white = clamp(lerp(1, hi, 0.75), 0.5, 1);
 
-  // 2. white balance (gray world over mid-tone, not-too-saturated pixels)
-  let sr = 0, sg = 0, sb = 0, cnt = 0;
+  // 2. white balance. Pixels that are already close to gray say the most
+  // about the light, so they weigh more; a second pass refines the guess.
   const norm = v => clamp((v / 255 - black) / (white - black), 0, 1);
-  for (let i = 0; i < px.length; i += 4) {
-    const r = norm(px[i]), g = norm(px[i + 1]), b = norm(px[i + 2]);
-    const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    const sat = Math.max(r, g, b) - Math.min(r, g, b);
-    if (l < 0.12 || l > 0.92 || sat > 0.45) continue;
-    sr += r; sg += g; sb += b; cnt++;
+  let gain = [1, 1, 1], trust = 0;
+  for (let pass = 0; pass < 3; pass++) {
+    let sr = 0, sg = 0, sb = 0, sw = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      const r = norm(px[i]) * gain[0], g = norm(px[i + 1]) * gain[1], b = norm(px[i + 2]) * gain[2];
+      const max = Math.max(r, g, b), min = Math.min(r, g, b);
+      if (max < 0.1 || max > 0.97) continue;
+      const sat = (max - min) / max;
+      const wt = Math.exp(-(sat * sat) / 0.06);
+      sr += r * wt; sg += g * wt; sb += b * wt; sw += wt;
+    }
+    if (sw < n * 0.02) break;               // nothing neutral to trust
+    trust = clamp(sw / n / 0.3, 0.25, 1);   // few neutral pixels: correct less
+    const avg = (sr + sg + sb) / 3;
+    gain = [gain[0] * avg / sr, gain[1] * avg / sg, gain[2] * avg / sb];
   }
-  let gain = [1, 1, 1];
-  if (cnt > n * 0.05) {
-    const ar = sr / cnt, ag = sg / cnt, ab = sb / cnt, avg = (ar + ag + ab) / 3;
-    // softer for strong casts (sunsets, neon): we only nudge
-    const cast = Math.max(Math.abs(ar - avg), Math.abs(ab - avg)) / Math.max(avg, 1e-3);
-    const strength = cast > 0.25 ? 0.35 : 0.6;
-    gain = [avg / ar, avg / ag, avg / ab].map(x => clamp(1 + (x - 1) * strength, 0.9, 1.1));
-    const lg = 0.2126 * gain[0] + 0.7152 * gain[1] + 0.0722 * gain[2];
-    gain = gain.map(x => x / lg);
-  }
+  // Warm light is usually wanted (sunsets, candles): undo less of it.
+  const strength = (gain[0] < 1 && gain[2] > 1 ? 0.5 : 0.75) * trust;
+  gain = gain.map(x => clamp(1 + (x - 1) * strength, 0.8, 1.25));
+  const lg = 0.2126 * gain[0] + 0.7152 * gain[1] + 0.0722 * gain[2];
+  gain = gain.map(x => x / lg);
 
   // 3. exposure: move the median toward a pleasant mid-tone
   const lums = new Float32Array(n);
@@ -60,11 +64,17 @@ export function analyze(source) {
   }
   lums.sort();
   const median = clamp(lums[n >> 1], 0.02, 0.98);
-  let gamma = Math.log(0.46) / Math.log(median);
-  gamma = Math.pow(gamma, 0.5);           // only half way there
-  gamma = clamp(gamma, median < 0.15 ? 0.78 : 0.72, 1.3);
+  let gamma = Math.pow(Math.log(0.48) / Math.log(median), 0.6); // part of the way
+  // a dark frame with bright lights in it is a night shot, not a mistake
+  const night = median < 0.18 && pct(0.9995) > 0.85;
+  gamma = clamp(gamma, night ? 0.84 : 0.6, 1.05);
 
   return { black, white, gain, gamma };
+}
+
+// amount 0..1 of a correction
+export function scaleFix(f, t) {
+  return { black: f.black * t, white: lerp(1, f.white, t), gain: f.gain.map(g => lerp(1, g, t)), gamma: lerp(1, f.gamma, t) };
 }
 
 export const NEUTRAL_FIX = { black: 0, white: 1, gain: [1, 1, 1], gamma: 1 };

@@ -2,42 +2,26 @@
 const { chromium } = require('playwright');
 const path = require('node:path');
 
-const root = path.resolve(__dirname, '..');
-const fs = require('node:fs');
-const os = require('node:os');
-const font = 'file://' + path.join(root, 'fonts/SpaceMono-Bold.woff2');
-
-const html = (size, pad) => { const t = pad ? 0.72 : 1; return `<!doctype html><html><head><style>
-@font-face { font-family: SM; src: url(${font}); font-weight: 700; }
-html,body { margin:0; width:${size}px; height:${size}px; }
-.bg { position:absolute; inset:0; background:#c29a6b;
-  background-image: radial-gradient(120% 90% at 30% 10%, #d7b282, #b08354 70%, #94683f); }
-.flap { position:absolute; left:0; right:0; top:0; height:${size * 0.3}px; background:#a17b51;
-  clip-path: polygon(0 0,100% 0,100% 40%,50% 100%,0 40%); }
-.wrap { position:absolute; inset:${pad}px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:${size * 0.03}px; padding-top:${size * 0.08}px; }
-.tape { font-family: SM; font-weight:700; color:#f6f6f3; background:#151515; letter-spacing:${size * 0.012}px;
-  font-size:${size * 0.2 * t}px; line-height:1; padding:${size * 0.04}px ${size * 0.05}px ${size * 0.035}px ${size * 0.06}px; border-radius:${size * 0.01}px;
-  text-shadow: 0 -${size * 0.004}px 0 #000, 0 ${size * 0.004}px 0 rgba(255,255,255,.3); box-shadow: 0 ${size * 0.01}px ${size * 0.02}px rgba(0,0,0,.35); }
-.t1 { transform: rotate(-4deg) translateX(-${size * 0.03}px); }
-.t2 { transform: rotate(2deg) translateX(${size * 0.04}px); background:#e1352a; }
-.dot { position:absolute; right:${size * 0.1}px; top:${size * 0.08}px; width:${size * 0.07}px; height:${size * 0.07}px; border-radius:50%;
-  background:#ff3a2a; box-shadow: 0 0 ${size * 0.05}px #ff3a2a, inset 0 0 ${size * 0.015}px #fff; }
-</style></head><body><div class="bg"></div><div class="flap"></div><div class="dot"></div>
-<div class="wrap"><div class="tape t1">MINI</div><div class="tape t2">LAB</div></div></body></html>`; };
+// a strip of negatives peeking out of the kraft wallet
+const holes = [0, 1, 2, 3, 4].map(i => `<path d="M165 ${22 + i * 62}h22v30h-22zM325 ${22 + i * 62}h22v30h-22z" fill="#1c120a"/>`).join('');
+const svg = (k) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs>
+<radialGradient id="k" cx=".3" cy=".1" r="1"><stop offset="0" stop-color="#ddb581"/><stop offset="1" stop-color="#bd905a"/></radialGradient>
+<filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="-5" stdDeviation="9" flood-opacity=".55"/></filter></defs>
+<rect width="512" height="512" fill="#17100a"/>
+<g transform="translate(256 256) scale(${k}) translate(-256 -256)">
+<g transform="rotate(5 256 256)"><path d="M150 -80h212v520H150z" fill="#d4702a"/>${holes}
+<path d="M200 28h112v148H200zM200 192h112v148H200z" fill="#7a3410"/><circle cx="278" cy="80" r="21" fill="#2e1004"/><path d="M200 146l38-36 32 26 42-22v62H200z" fill="#f0a559"/></g>
+<g filter="url(#s)"><path d="M-120 248h300a76 76 0 00152 0h300v400h-752z" fill="url(#k)"/></g>
+<g transform="rotate(-3 256 412)"><path d="M92 370h328v84H92z" fill="#d42f1e"/><path d="M92 370h328v84H92z" fill="none"/><circle cx="142" cy="412" r="17" fill="#fff"/><path d="M182 412h196" stroke="#fff" stroke-width="18" stroke-linecap="round"/></g>
+</g></svg>`;
 
 (async () => {
-const browser = await chromium.launch();
-const page = await browser.newPage();
-for (const [name, size, pad] of [
-  ['icon-192.png', 192, 0], ['icon-512.png', 512, 0], ['apple-touch-icon.png', 180, 0],
-  ['icon-maskable-512.png', 512, 60],
-]) {
-  await page.setViewportSize({ width: size, height: size });
-  const tmp = path.join(os.tmpdir(), 'minilab-icon.html');
-  fs.writeFileSync(tmp, html(size, pad));
-  await page.goto('file://' + tmp);
-  await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: path.join(root, 'icons', name) });
-}
-await browser.close();
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  for (const [name, size, k] of [['icon-192.png', 192, 1], ['icon-512.png', 512, 1], ['apple-touch-icon.png', 180, 1], ['icon-maskable-512.png', 512, 0.82]]) {
+    await page.setViewportSize({ width: size, height: size });
+    await page.setContent(`<style>body{margin:0}svg{display:block;width:100vw}</style>${svg(k)}`);
+    await page.screenshot({ path: path.join(__dirname, '../icons', name) });
+  }
+  await browser.close();
 })();

@@ -2,7 +2,8 @@
 // lab code / edge markings of the frames. Drawn with canvas 2D at the
 // final (full resolution) size, then used as textures by the engine.
 
-export const LABEL_FONT = '"Space Mono", ui-monospace, Menlo, monospace';
+export const LABEL_FONT = '"Label", ui-rounded, system-ui, sans-serif';
+export const PRINT_FONT = '"Print", "Arial Narrow", system-ui, sans-serif';
 
 // seven-segment digit map: a b c d e f g
 const SEG = {
@@ -66,16 +67,16 @@ export function dateStamp(date, h) {
     ctx.restore();
   };
   paint('#ff6a10', h * 0.45, 0.55);
-  paint('#ff8f2e', h * 0.12, 0.95);
+  paint('#ff7d1f', h * 0.12, 1);
   paint('#ffc27a', 0, 0.35);
   return cv;
 }
 
 // single-line text label, optionally rotated 90° (for vertical film edges)
-export function textLabel(text, h, color, { weight = 700, vertical = false, spacing = 0.08, alpha = 1 } = {}) {
+export function textLabel(text, h, color, { weight = 700, font: family = LABEL_FONT, vertical = false, spacing = 0.08, alpha = 1 } = {}) {
   h = Math.max(6, Math.round(h));
   const m = document.createElement('canvas').getContext('2d');
-  const font = `${weight} ${h}px ${LABEL_FONT}`;
+  const font = `${weight} ${h}px ${family}`;
   m.font = font;
   const letter = h * spacing;
   const tw = Math.ceil(m.measureText(text).width + letter * text.length);
@@ -122,7 +123,7 @@ export function overlaySpecs(L, opts) {
     const h = u * 0.026, text = opts.labText;
     out.push({
       key: `pol|${text}|${Math.round(h)}`,
-      make: () => textLabel(text, h, '#77716a', { weight: 400, spacing: 0.06 }),
+      make: () => textLabel(text, h, '#77716a', { spacing: 0.1 }),
       place: (cv) => {
         const sc = h / Math.round(h), w = cv.width * sc, hh = cv.height * sc;
         const bottomTop = P.y + P.h, bottomH = L.outH - bottomTop;
@@ -131,11 +132,11 @@ export function overlaySpecs(L, opts) {
     });
   }
   if (L.frame === 'negative') {
-    const h = u * 0.024, color = '#f0a23c';
+    const h = u * 0.029, color = '#f0a23c';
     const V = L.portrait;
     const edge = (text, key, where) => out.push({
       key: `neg|${key}|${text}|${V}|${Math.round(h)}`,
-      make: () => textLabel(text, h, color, { vertical: V, spacing: 0.12, alpha: 0.85 }),
+      make: () => textLabel(text, h, color, { font: PRINT_FONT, vertical: V, spacing: 0.14, alpha: 0.9 }),
       place: (cv) => {
         const sc = h / Math.round(h), w = cv.width * sc, hh = cv.height * sc;
         const c = u * 0.0235; // center of the outer strip, from the film edge
@@ -149,7 +150,7 @@ export function overlaySpecs(L, opts) {
         return { x, y, w, h: hh };
       },
     });
-    edge(`${opts.frameNo}  ▸ ${opts.frameNo}A`, 'num', 'start');
+    edge(`${opts.frameNo}          ${opts.frameNo}A`, 'num', 'start');
     if (opts.labCode) edge(opts.labText, 'lab', 'end');
   }
   return out;
