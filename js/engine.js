@@ -23,7 +23,7 @@ uniform float uCropTexW; // crop width in source texels
 uniform float uOriginal;
 uniform vec3 uGain;
 uniform vec3 uFix;       // black, white, gamma
-uniform float uInt;
+uniform float uInt, uMono;
 uniform vec4 uFxA;       // vignette, soften, bloom, halation
 uniform vec4 uFxB;       // sharpen, vhs, flash, grain(preset)
 uniform float uGrain, uLeak, uSeed;
@@ -93,6 +93,8 @@ vec3 photo(vec2 q, vec2 p){
   }
   base = clamp(base, 0., 1.);
   vec3 g = texture(uLut, base * (${(LUT_SIZE - 1).toFixed(1)} / ${LUT_SIZE.toFixed(1)}) + .5 / ${LUT_SIZE.toFixed(1)}).rgb;
+  // B&W looks: drain the color first, so mid intensities never look half-tinted
+  if (uMono > .5) base = mix(base, vec3(dot(base, LW)), smoothstep(0., .4, I));
   vec3 col = mix(base, g, I);
 
   if (uFxA.z > 0.) { // bloom
@@ -100,8 +102,21 @@ vec3 photo(vec2 q, vec2 p){
     col += b * smoothstep(.55, 1., dot(b, LW)) * uFxA.z * .8 * I;
   }
   if (uFxA.w > 0.) { // halation: red glow around highlights
-    vec3 h1 = fixc(blurAt(suv, .006)), h2 = fixc(blurAt(suv, .022));
-    float glow = smoothstep(.72, 1., dot(h1, LW)) * .6 + smoothstep(.66, 1., dot(h2, LW)) * .55;
+    // gather only true highlights on a spiral, so skin and walls don't glow
+    float glow = 0., wsum = 0.;
+    float lod = max(log2(.008 * uCropTexW), 0.);
+    float asp = uPhoto.z / uPhoto.w;
+    for (int i = 0; i < 40; i++) {
+      float fi = float(i) + .5, r = sqrt(fi / 40.);
+      float an = fi * 2.39996;
+      vec2 o = vec2(cos(an), sin(an) * asp) * r * .04;
+      float w = exp(-r * r * 3.);
+      float l = dot(fixc(textureLod(uSrc, suv + o * uCrop.zw, lod).rgb), LW);
+      glow += smoothstep(.7, .98, l) * w; wsum += w;
+    }
+    glow = sqrt(glow / wsum);
+    float around = dot(fixc(blurAt(suv, .12)), LW);
+    glow *= 1. - smoothstep(.3, .65, around); // daylight scenes stay clean
     float core = smoothstep(.82, 1., dot(col, LW));
     col += vec3(1., .2, .07) * glow * (1. - core * .7) * uFxA.w * .85 * I;
   }
@@ -119,10 +134,13 @@ vec3 photo(vec2 q, vec2 p){
   if (uLeak > 0.) col = 1. - (1. - col) * (1. - leak(q) * uLeak);
   float gA = uGrain * .07 + uFxB.w * I;
   if (gA > 0.) {
-    vec2 gp = q * uPhoto.zw / min(uPhoto.z, uPhoto.w) * 900.;
-    float n = vnoise(gp + uSeed * 17.) * .6 + vnoise(gp * 2.3 + 3.1) * .4 - .5;
+    // film-like clumps; amplitude follows the output size so small previews
+    // and thumbnails look like a scaled-down print, not like static
+    float cell = min(uPhoto.z, uPhoto.w) / 820.;
+    vec2 gp = q * uPhoto.zw / min(uPhoto.z, uPhoto.w) * 820. + uSeed * 17.;
+    float n = vnoise(gp) + vnoise(gp * 1.9 + 31.7) * .7 + vnoise(gp * .55 + 77.1) * .5 - 1.1;
     float l = dot(col, LW);
-    col += n * gA * 2.2 * (1. - abs(l - .5) * 1.2);
+    col += n * gA * 1.9 * clamp(cell, .3, 1.) * (1. - .75 * abs(l - .45) * 2. * abs(l - .45) * 2.);
   }
   return clamp(col, 0., 1.);
 }
@@ -155,6 +173,7 @@ void main(){
   vec2 p = vec2(uTile.x + fc.x, uFlip > .5 ? uTile.y + uTile.w - fc.y : uTile.y + fc.y);
   vec2 q = (p - uPhoto.xy) / uPhoto.zw;
   vec3 col = (q.x < 0. || q.y < 0. || q.x > 1. || q.y > 1.) ? frameColor(p) : photo(q, p);
+  col += (hash(p + 7.3) - .5) / 255.; // dither, avoids banding in skies
   outColor = vec4(col, 1.);
 }`;
 
@@ -217,6 +236,8 @@ export class Engine {
     this.fbo = null;
   }
 
+  get lost() { return this.gl.isContextLost(); }
+
   _makeTex(w, h, levels) {
     const gl = this.gl, t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
@@ -243,7 +264,9 @@ export class Engine {
       const tw = Math.min(T, W - x), th = Math.min(T, H - y);
       cv.width = tw; cv.height = th;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(img, x / k, y / k, tw / k, th / k, 0, 0, tw, th);
+      // offset the whole image rather than using a source rectangle: source
+      // rectangles on EXIF-rotated images are unreliable across browsers
+      ctx.drawImage(img, -x, -y, W, H);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, cv);
     }
     cv.width = cv.height = 1;
@@ -307,6 +330,7 @@ export class Engine {
     gl.uniform3f(u.uGain, f.gain[0], f.gain[1], f.gain[2]);
     gl.uniform3f(u.uFix, f.black, f.white, f.gamma);
     gl.uniform1f(u.uInt, job.intensity);
+    gl.uniform1f(u.uMono, job.preset.grade?.bw ? 1 : 0);
     gl.uniform4f(u.uFxA, fx.vignette || 0, fx.soften || 0, fx.bloom || 0, fx.halation || 0);
     gl.uniform4f(u.uFxB, fx.sharpen || 0, fx.vhs || 0, fx.flash || 0, fx.grain || 0);
     gl.uniform1f(u.uGrain, job.grain ? 1 : 0);
